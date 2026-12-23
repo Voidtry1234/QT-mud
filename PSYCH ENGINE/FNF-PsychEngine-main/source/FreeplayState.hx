@@ -259,6 +259,13 @@ class FreeplayState extends MusicBeatState
 		text.setFormat(Paths.font("vcr.ttf"), size, FlxColor.WHITE, RIGHT);
 		text.scrollFactor.set();
 		add(text);
+
+		if(SongError.pending != null)
+		{
+			songError = new SongError(SongError.pending);
+			add(songError);
+			SongError.pending = null;
+		}
 		super.create();
 	}
 
@@ -289,11 +296,24 @@ class FreeplayState extends MusicBeatState
 		}
 	}*/
 
+	var songError:SongError;
 	var instPlaying:Int = -1;
 	private static var vocals:FlxSound = null;
 	var holdTime:Float = 0;
 	override function update(elapsed:Float)
 	{
+		if(songError != null)
+		{
+			if(controls.ACCEPT || controls.BACK)
+			{
+				remove(songError);
+				songError.destroy();
+				songError = null;
+			}
+			super.update(elapsed);
+			return;
+		}
+
 		//While the KB menu is open, only the menu is controlled
 		if(kbMenuActive)
 		{
@@ -409,6 +429,15 @@ class FreeplayState extends MusicBeatState
 			if(instPlaying != curSelected)
 			{
 				#if PRELOAD_ALL
+				Paths.currentModDirectory = songs[curSelected].folder;
+				var error:String = SongError.check(Highscore.formatSong(songs[curSelected].songName.toLowerCase(), curDifficulty), songs[curSelected].songName.toLowerCase());
+				if(error != null)
+				{
+					songError = new SongError(error);
+					add(songError);
+					super.update(elapsed);
+					return;
+				}
 				destroyFreeplayVocals();
 				FlxG.sound.music.volume = 0;
 				Paths.currentModDirectory = songs[curSelected].folder;
@@ -452,6 +481,15 @@ class FreeplayState extends MusicBeatState
 				trace('Couldnt find file');
 			}*/
 			trace(poop);
+
+			var error:String = SongError.check(poop, songLowercase);
+			if(error != null)
+			{
+				songError = new SongError(error);
+				add(songError);
+				super.update(elapsed);
+				return;
+			}
 
 			PlayState.SONG = Song.loadFromJson(poop, songLowercase);
 			PlayState.isStoryMode = false;
@@ -1199,5 +1237,102 @@ class SongMetadata
 		this.color = color;
 		this.folder = Paths.currentModDirectory;
 		if(this.folder == null) this.folder = '';
+	}
+}
+
+class SongError extends FlxTypedGroup<FlxSprite>
+{
+	public static var pending:String = null;
+
+	public function new(message:String)
+	{
+		super();
+
+		var back:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
+		back.alpha = 0.6;
+		back.scrollFactor.set();
+		add(back);
+
+		var text:FlxText = new FlxText(40, 0, FlxG.width - 80, message, 32);
+		text.setFormat(Paths.font('vcr.ttf'), 32, FlxColor.WHITE, CENTER);
+		text.scrollFactor.set();
+		text.screenCenter();
+		add(text);
+	}
+
+	public static function check(file:String, folder:String):String
+	{
+		var path:String = 'data/' + Paths.formatToSongPath(folder) + '/';
+		var chart:String = path + Paths.formatToSongPath(file) + '.json';
+
+		var raw:String = read(chart);
+		if(raw == null) return 'Missing JSON:\n' + chart;
+
+		var data:Dynamic = parse(raw);
+		if(data == null || data.song == null || data.song.notes == null) return 'Broken JSON:\n' + chart;
+
+		var characters:Array<String> = [data.song.player1, data.song.player2];
+		var gf:String = data.song.gfVersion;
+		if(gf == null) gf = data.song.player3;
+		characters.push((gf == null || gf.length < 1) ? 'gf' : gf);
+		addEventCharacters(data.song.events, characters);
+
+		var events:String = read(path + 'events.json');
+		if(events != null)
+		{
+			var extra:Dynamic = parse(events);
+			if(extra == null || extra.song == null) return 'Broken JSON:\n' + path + 'events.json';
+			addEventCharacters(extra.song.events, characters);
+		}
+
+		for (name in characters)
+		{
+			if(name == null || name.length < 1) continue;
+
+			var error:String = Character.getError(name);
+			if(error != null) return 'Invalid Access To: ' + name + '\n' + error;
+		}
+		return null;
+	}
+
+	static function addEventCharacters(events:Array<Dynamic>, characters:Array<String>)
+	{
+		if(events == null) return;
+
+		for (event in events)
+		{
+			if(event == null || event[1] == null) continue;
+
+			var list:Array<Dynamic> = event[1];
+			for (sub in list)
+			{
+				if(sub == null) continue;
+
+				var type:String = sub[0];
+				if(type == 'Change Character' || (type == 'Change Character OPTIONAL' && !ClientPrefs.lowQuality))
+					if(sub[2] != null) characters.push(Std.string(sub[2]));
+			}
+		}
+	}
+
+	static function read(key:String):String
+	{
+		try {
+			return Paths.getTextFromFile(key);
+		} catch(e:Dynamic) {
+			return null;
+		}
+	}
+
+	static function parse(raw:String):Dynamic
+	{
+		try {
+			var end:Int = raw.lastIndexOf('}');
+			if(end < 0) return null;
+
+			return haxe.Json.parse(raw.substr(0, end + 1));
+		} catch(e:Dynamic) {
+			return null;
+		}
 	}
 }
