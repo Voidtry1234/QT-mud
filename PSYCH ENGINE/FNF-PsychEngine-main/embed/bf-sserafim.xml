@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextureAtlas imagePath="BOYFRIEND2.png">
+<TextureAtlas imagePath="bf-sserafim.png">
 	<!-- Created with Adobe Animate version 19.2.1.408 -->
 	<!-- http://www.adobe.com/products/animate.html -->
 	<SubTexture name="BF NOTE DOWN0000" x="8" y="8" width="383" height="369" frameX="0" frameY="-4" frameWidth="383" frameHeight="373"/>
